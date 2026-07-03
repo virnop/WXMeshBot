@@ -1,58 +1,64 @@
 name: Build Windows EXE
-# 触发规则
 on:
   push:
     branches: [ master ]
     tags: [ 'v*' ]
-  # 支持手动点击运行
   workflow_dispatch:
-# 授予Release发布权限
+
 permissions:
   contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
-      # 1.拉取源码
+      # 拉取源码
       - name: Checkout source
         uses: actions/checkout@v4
-      # 2.配置Python3.9，缓存pip依赖
+
+      # 配置Python3.9 + 缓存pip依赖
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.9"
           cache: "pip"
-      # 3.安装系统依赖 FFmpeg（Whisper必需）
+
+      # 安装FFmpeg（Whisper语音转文字必需）
       - name: Install FFmpeg
         uses: FedericoCarboni/setup-ffmpeg@v3
-      # 4.安装Python依赖
+
+      # 升级pip，移除国内镜像，纯官方源安装依赖
       - name: Install pip packages
         run: |
           python -m pip install --upgrade pip
-          pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+          pip config unset global.index-url
           pip install -r requirements.txt
-      # 5.下载UPX压缩减小exe体积
+
+      # 下载UPX压缩程序减小EXE体积
       - name: Install UPX
         run: |
           Invoke-WebRequest -Uri "https://github.com/upx/upx/releases/download/v4.2.4/upx-4.2.4-win64.zip" -OutFile upx.zip
           Expand-Archive upx.zip -DestinationPath upx
-      # 6.打包EXE（GUI无控制台，单文件）
-      - name: PyInstaller build
+
+      # PyInstaller打包GUI程序，无控制台、单文件、UPX压缩
+      - name: PyInstaller build EXE
         run: |
           pyinstaller -F -w --name WXMeshBot --upx-dir upx/upx-4.2.4-win64 main.py
-      # 7.上传exe到临时制品库（可单独下载）
-      - name: Upload artifact
+
+      # 上传EXE到流水线制品，可手动下载
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: WXMeshBot-Win-EXE
+          name: WXMeshBot-Windows-EXE
           path: ./dist/WXMeshBot.exe
-      # 8.仅打tag时执行：自动创建Release并上传exe
-      - name: Create Release & Upload Asset
+
+      # 仅推送版本Tag时自动创建Release并上传程序
+      - name: Auto Create Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create ${{ github.ref_name }} `
             --title "Release ${{ github.ref_name }}" `
-            --notes "GitHub Actions自动构建 Windows客户端" `
+            --notes "GitHub Actions 自动构建 Windows 客户端" `
             ./dist/WXMeshBot.exe#WXMeshBot_${{ github.ref_name }}.exe
